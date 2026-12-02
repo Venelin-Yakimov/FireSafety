@@ -32,6 +32,22 @@ builder.Services
     .AddJwtBearer(options =>
     {
         options.MapInboundClaims = false;
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var userIdValue = context.Principal?.FindFirst(AuthClaims.UserId)?.Value;
+                if (!int.TryParse(userIdValue, out var userId))
+                {
+                    context.Fail("Невалиден потребител в токена.");
+                    return;
+                }
+
+                var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+                if (!await db.Users.AnyAsync(user => user.UserId == userId && !user.IsBlocked))
+                    context.Fail("Акаунтът е блокиран или вече не съществува.");
+            }
+        };
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
@@ -52,6 +68,9 @@ builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<FireServiceTypeService>();
+builder.Services.AddScoped<RequestWorkflowService>();
+builder.Services.AddScoped<OfferWorkflowService>();
+builder.Services.AddScoped<AdminService>();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 

@@ -1,112 +1,83 @@
-@FireSafety.Api_HostAddress = https://localhost:7007
-@DemoPassword = CHANGE_THIS_TO_YOUR_LOCAL_DEMO_PASSWORD
+@HostAddress = https://localhost:7007
+@DemoPassword = replace-with-Seed-DemoPassword
 
-### Регистрация на клиент (първо изпълнение: 201; повторно със същия имейл: 409)
-POST {{FireSafety.Api_HostAddress}}/api/v1/auth/register
+### Вход: клиент
+# @name client
+POST {{HostAddress}}/api/v1/auth/login
+Content-Type: application/json
+
+{"email":"client@firesafety.local","password":"{{DemoPassword}}"}
+
+### Вход: специалист (в seed-а е свързан с първия активен вид услуга)
+# @name specialist
+POST {{HostAddress}}/api/v1/auth/login
+Content-Type: application/json
+
+{"email":"specialist@firesafety.local","password":"{{DemoPassword}}"}
+
+### Вход: администратор
+# @name admin
+POST {{HostAddress}}/api/v1/auth/login
+Content-Type: application/json
+
+{"email":"admin@firesafety.local","password":"{{DemoPassword}}"}
+
+### 10b: клиент създава заявка -> 201
+# @name request
+POST {{HostAddress}}/api/v1/requests
+Authorization: Bearer {{client.response.body.$.token}}
 Content-Type: application/json
 
 {
-  "email": "demo.client@example.com",
-  "password": "DemoPassword123!",
-  "fullName": "Демо клиент",
-  "role": "Client"
+  "fireServiceTypeId": 1,
+  "title": "Проверка на пожарогасители",
+  "description": "Нужна е проверка и презареждане на пожарогасители в офиса.",
+  "exactAddress": "бул. Примерен 10, София"
 }
 
-### Опит за саморегистрация като Admin -> 400
-POST {{FireSafety.Api_HostAddress}}/api/v1/auth/register
+### Специалист вижда заявките в своя вид услуга -> 200
+GET {{HostAddress}}/api/v1/requests
+Authorization: Bearer {{specialist.response.body.$.token}}
+
+### 10c: специалист изпраща оферта -> 201
+# @name offer
+POST {{HostAddress}}/api/v1/requests/{{request.response.body.$.safetyRequestId}}/offers
+Authorization: Bearer {{specialist.response.body.$.token}}
 Content-Type: application/json
 
-{
-  "email": "not-admin@example.com",
-  "password": "DemoPassword123!",
-  "fullName": "Невалиден администратор",
-  "role": "Admin"
-}
+{"price":125.00,"message":"Мога да извърша проверката тази седмица."}
 
-### Регистрация на специалист
-POST {{FireSafety.Api_HostAddress}}/api/v1/auth/register
+### Клиентът вижда офертите по своята заявка -> 200
+GET {{HostAddress}}/api/v1/requests/{{request.response.body.$.safetyRequestId}}/offers
+Authorization: Bearer {{client.response.body.$.token}}
+
+### Клиентът приема офертата -> 200; процедурата назначава заявката и отхвърля чакащите оферти
+POST {{HostAddress}}/api/v1/offers/{{offer.response.body.$.offerId}}/accept
+Authorization: Bearer {{client.response.body.$.token}}
+
+### Адресът е видим за специалиста след приемане -> 200
+GET {{HostAddress}}/api/v1/requests/{{request.response.body.$.safetyRequestId}}
+Authorization: Bearer {{specialist.response.body.$.token}}
+
+### Специалистът отбелязва изпълнената заявка -> 204
+POST {{HostAddress}}/api/v1/requests/{{request.response.body.$.safetyRequestId}}/complete
+Authorization: Bearer {{specialist.response.body.$.token}}
+
+### Клиентът оставя отзив за завършената заявка -> 201
+POST {{HostAddress}}/api/v1/requests/{{request.response.body.$.safetyRequestId}}/reviews
+Authorization: Bearer {{client.response.body.$.token}}
 Content-Type: application/json
 
-{
-  "email": "demo.specialist@example.com",
-  "password": "DemoPassword123!",
-  "fullName": "Демо специалист",
-  "role": "FireSpecialist"
-}
+{"rating":5,"comment":"Бърза и професионална услуга."}
 
-### Вход и запазване на токена за следващата заявка
-# @name login
-POST {{FireSafety.Api_HostAddress}}/api/v1/auth/login
-Content-Type: application/json
+### 10d: администратор филтрира блокираните потребители -> 200
+GET {{HostAddress}}/api/v1/admin/users?blocked=true
+Authorization: Bearer {{admin.response.body.$.token}}
 
-{
-  "email": "demo.client@example.com",
-  "password": "DemoPassword123!"
-}
+### Блокиране на клиент -> 204; следващият му вход трябва да върне 401
+POST {{HostAddress}}/api/v1/admin/users/{{client.response.body.$.user.userId}}/block
+Authorization: Bearer {{admin.response.body.$.token}}
 
-### Текущ потребител без токен -> 401
-GET {{FireSafety.Api_HostAddress}}/api/v1/auth/me
-
-### Текущ потребител с токена от заявката login -> 200
-GET {{FireSafety.Api_HostAddress}}/api/v1/auth/me
-Authorization: Bearer {{login.response.body.$.token}}
-
-### Списък с активни услуги без токен -> 200
-GET {{FireSafety.Api_HostAddress}}/api/v1/fire-service-types
-
-### Клиент не може да създава услуга -> 403
-POST {{FireSafety.Api_HostAddress}}/api/v1/fire-service-types
-Authorization: Bearer {{login.response.body.$.token}}
-Content-Type: application/json
-
-{ "name": "Тестова услуга за пожарна безопасност" }
-
-### Вход като демо администратор (паролата е от User Secrets)
-# @name adminLogin
-POST {{FireSafety.Api_HostAddress}}/api/v1/auth/login
-Content-Type: application/json
-
-{
-  "email": "admin@firesafety.local",
-  "password": "{{DemoPassword}}"
-}
-
-### Admin създава нов вид услуга -> 201 (първо изпълнение)
-# @name newServiceType
-POST {{FireSafety.Api_HostAddress}}/api/v1/fire-service-types
-Authorization: Bearer {{adminLogin.response.body.$.token}}
-Content-Type: application/json
-
-{ "name": "Тестова услуга за пожарна безопасност" }
-
-### Повторено име -> 409
-POST {{FireSafety.Api_HostAddress}}/api/v1/fire-service-types
-Authorization: Bearer {{adminLogin.response.body.$.token}}
-Content-Type: application/json
-
-{ "name": "Тестова услуга за пожарна безопасност" }
-
-### Празно име -> 400
-POST {{FireSafety.Api_HostAddress}}/api/v1/fire-service-types
-Authorization: Bearer {{adminLogin.response.body.$.token}}
-Content-Type: application/json
-
-{ "name": "" }
-
-### Промяна на несъществуваща услуга -> 404
-PUT {{FireSafety.Api_HostAddress}}/api/v1/fire-service-types/999
-Authorization: Bearer {{adminLogin.response.body.$.token}}
-Content-Type: application/json
-
-{ "name": "Несъществуваща услуга" }
-
-### Администраторът преименува новата услуга -> 204
-PUT {{FireSafety.Api_HostAddress}}/api/v1/fire-service-types/{{newServiceType.response.body.$.fireServiceTypeId}}
-Authorization: Bearer {{adminLogin.response.body.$.token}}
-Content-Type: application/json
-
-{ "name": "Променена тестова услуга" }
-
-### Деактивиране (не физическо изтриване) -> 204
-DELETE {{FireSafety.Api_HostAddress}}/api/v1/fire-service-types/{{newServiceType.response.body.$.fireServiceTypeId}}
-Authorization: Bearer {{adminLogin.response.body.$.token}}
+### Отблокиране на клиент -> 204
+POST {{HostAddress}}/api/v1/admin/users/{{client.response.body.$.user.userId}}/unblock
+Authorization: Bearer {{admin.response.body.$.token}}

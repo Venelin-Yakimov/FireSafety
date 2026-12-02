@@ -53,7 +53,8 @@ public sealed class AuthService(
         var email = NormalizeEmail(dto.Email);
         var user = await db.Users.SingleOrDefaultAsync(candidate => candidate.Email == email);
 
-        if (user is null || await VerifyPasswordAsync(user, dto.Password) == PasswordVerificationResult.Failed)
+        if (user is null || user.IsBlocked
+            || await VerifyPasswordAsync(user, dto.Password) == PasswordVerificationResult.Failed)
         {
             throw new AppException(StatusCodes.Status401Unauthorized, InvalidCredentials);
         }

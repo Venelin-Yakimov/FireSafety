@@ -81,6 +81,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
             e.Property(u => u.CreatedAt)
                 .HasDefaultValueSql("SYSUTCDATETIME()");
+
+            e.Property(u => u.IsBlocked).HasDefaultValue(false);
         });
     }
 

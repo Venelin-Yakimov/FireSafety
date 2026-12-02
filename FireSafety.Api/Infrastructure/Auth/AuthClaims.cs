@@ -30,4 +30,8 @@ public static class ClaimsPrincipalExtensions
             ? id
             : throw new AppException(StatusCodes.Status401Unauthorized, "Невалиден токен.");
     }
+
+    public static string GetRole(this ClaimsPrincipal principal) =>
+        principal.FindFirst(AuthClaims.Role)?.Value
+        ?? throw new AppException(StatusCodes.Status401Unauthorized, "Липсва роля в токена.");
 }

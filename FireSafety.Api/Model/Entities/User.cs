@@ -16,6 +16,8 @@ public class User
 
     public UserRole Role { get; set; }
 
+    public bool IsBlocked { get; set; }
+
     public DateTime CreatedAt { get; set; }
 
     public ICollection<SafetyRequest> SafetyRequests { get; set; }
